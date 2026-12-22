@@ -21,7 +21,7 @@ import { HEAT_CONFIG, toLeafletOptions } from '../map/heatConfig'
 const MAX_PLACE_MARKERS = 8
 
 // How a route stretch's travel frequency becomes a stroke. Both ends of both
-// ramps matter: the minimum has to survive on the CARTO dark basemap without
+// ramps matter: the minimum has to survive on the dark basemap without
 // being mistaken for a road casing, and the maximum has to stay narrow enough
 // that parallel streets a block apart don't merge into one bar.
 const ROUTE_MIN_WEIGHT = 0.9
@@ -128,44 +128,17 @@ const DEMO_POINTS: Array<{ lat: number; lng: number; label: string }> = [
   { lat: 46.4825, lng: 30.7233, label: 'Одеса' },
 ]
 
-// CARTO's dark basemap is still OpenStreetMap data underneath (CARTO just
-// restyles the same OSM tiles), so it satisfies the "Leaflet + OSM" stack
-// while looking far less harsh than the stock raster tiles — and it gives
-// the heatmap a dark canvas to glow against instead of fighting it.
+// Standard OpenStreetMap tiles: the one source here that needs no API key.
+// CARTO's dark basemap started answering with an "API KEY REQUIRED" watermark
+// (with HTTP 200, so a tile-error fallback never noticed).
 //
-// Crucially it's taken as TWO layers rather than the combined `dark_all`.
-// The combined style bakes settlement names into the same image as the
-// geography, so every village around the city ("Kotsiubynske", "Irpin")
-// shouts at full contrast across the view with no way to quiet it. Split
-// apart, the labels get their own pane that sits UNDER the data and can be
-// dimmed and desaturated in CSS (`.trail-labels-pane`) — present enough to
-// orient you, quiet enough to stay out of the way.
-export const TILE_URL =
-  'https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png'
-export const LABEL_TILE_URL =
-  'https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png'
+// The raster is light, so it is inverted in CSS (`.trail-dark-tiles`) to give
+// the heatmap a dark canvas. The filter is on the tile layer only, so the
+// data drawn above it is untouched.
+export const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 export const TILE_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-
-// Standard OSM tiles, used only if CARTO can't be reached. One CDN is a
-// single point of failure for the entire map, and its failure mode is the
-// worst one available: tiles simply never arrive, leaving an empty coloured
-// rectangle with no error and nothing to act on. OSM's own tile servers are
-// a different origin entirely, so a block or outage on one rarely takes the
-// other with it.
-//
-// These tiles are light, which would wreck a dark UI, so the fallback pane
-// is inverted in CSS (`.trail-fallback-tiles`) — the standard trick for
-// getting a dark basemap out of light raster tiles.
-const FALLBACK_TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
-const FALLBACK_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-
-/** Pane for the label tiles: above the basemap, below the heat/marker data. */
-const LABELS_PANE = 'trailLabels'
-/** Pane for the fallback basemap, so it can be inverted without touching
- * anything drawn on top of it. */
-const FALLBACK_PANE = 'trailFallbackTiles'
+export const TILE_CLASS = 'trail-dark-tiles'
 
 // Shared with the landing page's hero demo so the "preview" and the real
 // map use the exact same marker style instead of two divergent look&feels.
@@ -258,46 +231,11 @@ export function MapView({
     // broken state described above.
     fittedPointsRef.current = null
 
-    const baseTiles = L.tileLayer(TILE_URL, {
+    L.tileLayer(TILE_URL, {
       attribution: TILE_ATTRIBUTION,
-      subdomains: 'abcd',
-      maxZoom: 20,
+      className: TILE_CLASS,
+      maxZoom: 19,
     }).addTo(map)
-
-    // Own pane, z-index between the basemap (200) and the data overlays
-    // (400), so place names sit above the geography but under the heatmap
-    // and pins. `.trail-labels-pane` then dims the whole pane at once.
-    const labelsPane = map.createPane(LABELS_PANE)
-    labelsPane.style.zIndex = '250'
-    labelsPane.classList.add('trail-labels-pane')
-    const labelTiles = L.tileLayer(LABEL_TILE_URL, {
-      subdomains: 'abcd',
-      maxZoom: 20,
-      pane: LABELS_PANE,
-    }).addTo(map)
-
-    // Swap to the fallback source the first time a base tile fails to load.
-    // Guarded so a handful of failing tiles can't tear the layer down
-    // repeatedly, and the labels layer goes with it — its tiles come from
-    // the same host, so if the base is unreachable the labels are too, and
-    // leaving it would keep retrying requests that can't succeed.
-    let usedFallback = false
-    baseTiles.on('tileerror', () => {
-      if (usedFallback) return
-      usedFallback = true
-
-      map.removeLayer(baseTiles)
-      map.removeLayer(labelTiles)
-
-      const fallbackPane = map.createPane(FALLBACK_PANE)
-      fallbackPane.style.zIndex = '200'
-      fallbackPane.classList.add('trail-fallback-tiles')
-      L.tileLayer(FALLBACK_TILE_URL, {
-        attribution: FALLBACK_ATTRIBUTION,
-        maxZoom: 19,
-        pane: FALLBACK_PANE,
-      }).addTo(map)
-    })
 
     mapRef.current = map
 
@@ -308,9 +246,9 @@ export function MapView({
       })
     }
     syncZoomState()
-    // `zoomlevelschange` matters as much as `zoomend`: adding the fallback tile
-    // layer changes maxZoom (19 vs 20), which moves the end of the range under
-    // the buttons without the zoom itself changing.
+    // `zoomlevelschange` matters as much as `zoomend`: adding the tile layer
+    // sets maxZoom, which moves the end of the range under the buttons without
+    // the zoom itself changing.
     map.on('zoomend zoomlevelschange', syncZoomState)
 
     // Leaflet measures the container once at construction time. If the

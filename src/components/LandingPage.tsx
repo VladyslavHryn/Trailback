@@ -29,7 +29,7 @@ const CROP_CORNERS = [
   { key: 'bl', box: 'bottom-0 left-0', h: 'bottom-0 left-0', v: 'bottom-0 left-0' },
   { key: 'br', box: 'bottom-0 right-0', h: 'bottom-0 right-0', v: 'bottom-0 right-0' },
 ] as const
-import { TILE_URL, TILE_ATTRIBUTION, createPlaceIcon } from './MapView'
+import { TILE_URL, TILE_ATTRIBUTION, TILE_CLASS, createPlaceIcon } from './MapView'
 import { ACCENT } from '../map/accent'
 
 const GUIDE_STEPS = [
@@ -573,8 +573,8 @@ function HeroDemo() {
 
     L.tileLayer(TILE_URL, {
       attribution: TILE_ATTRIBUTION,
-      subdomains: 'abcd',
-      maxZoom: 20,
+      className: TILE_CLASS,
+      maxZoom: 19,
     }).addTo(map)
 
     const latLngs: Array<[number, number]> = DEMO_TRACK
@@ -591,7 +591,7 @@ function HeroDemo() {
     // tolerance means something; simplifying again in pixels only destroys
     // the street shape that is the point of showing it.
 // AMBER, not the jade this used to be. Jade sits in exactly the hue
-    // family CARTO's dark basemap uses for water and parks, so the route
+    // family the dark basemap uses for water and parks, so the route
     // dissolved into the tiles it was drawn over. Amber is absent from that
     // palette, and it is also the system's magnitude accent — which is now
     // literally what this line encodes, since its weight varies with how
